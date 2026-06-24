@@ -1,0 +1,13 @@
+{
+  "personas": {
+    "ava.blackthorne": {
+      "display_name": "Ava Blackthorne",
+      "telegram_username": "https://t.me/avablackthorne",
+      "fanvue_url": "https://avablackthorne.net/",
+      "telegram": {
+        "bot_token_env": "TELEGRAM_BOT_TOKEN_AVA",
+        "chat_id_env": "TELEGRAM_CHAT_ID_AVA"
+      }
+    }
+  }
+}
