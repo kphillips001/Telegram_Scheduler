@@ -1020,8 +1020,10 @@ class TelegramBatchScheduler:
         modal.attributes("-topmost", True)
         modal.after(300, lambda: modal.attributes("-topmost", False))
 
-        base_width = 975
-        base_height = 980
+        base_width = 1100
+        base_height = 1100
+        vault_width = 1280
+        vault_height = 960
        
         # --- Center modal with automatic dynamic height ---
         modal.update_idletasks()
@@ -1044,6 +1046,16 @@ class TelegramBatchScheduler:
         modal.resizable(True, True)
         modal.grid_columnconfigure(0, weight=1)
         modal.grid_rowconfigure(1, weight=1)
+
+        def resize_modal_to_layout(min_height=600, width=None):
+            modal.update_idletasks()
+            target_height = max(min_height, modal.winfo_reqheight())
+            max_height = max(min_height, modal.winfo_screenheight() - 80)
+            target_height = min(target_height, max_height)
+            current_width = width or max(base_width, modal.winfo_width())
+            x = int((modal.winfo_screenwidth() / 2) - (current_width / 2))
+            y = max(20, int((modal.winfo_screenheight() / 2) - (target_height / 2)))
+            modal.geometry(f"{current_width}x{target_height}+{x}+{y}")
 
 
         # -------------------------------------------------------
@@ -1735,7 +1747,6 @@ class TelegramBatchScheduler:
                 refresh_original_preview()
 
         post_to_var.trace_add("write", refresh_teaser_visibility)
-        refresh_teaser_visibility()
 
         for widget in (
             media_frame,
@@ -1785,13 +1796,14 @@ class TelegramBatchScheduler:
         cta_frame.pack(fill="x", padx=20, pady=(0, 8))
 
         include_cta = tk.BooleanVar()
-        tk.Checkbutton(
+        cta_checkbox = tk.Checkbutton(
             cta_frame,
             text="Include CTA button",
             variable=include_cta,
             bg="#ffffff",
             font=("Segoe UI", 10)
-        ).pack(anchor="w", pady=(0, 4))
+        )
+        cta_checkbox.pack(anchor="w", pady=(0, 4))
 
         cta_container = tk.Frame(cta_frame, bg="#ffffff")
         cta_container.pack(fill="x")
@@ -1819,6 +1831,23 @@ class TelegramBatchScheduler:
         cta_entry = ttk.Entry(cta_container, textvariable=cta_entry_var, width=30)
 
         def refresh_cta_ui(*args):
+            for w in cta_container.winfo_children():
+                w.grid_remove()
+
+            if is_vault_destination():
+                if not include_cta.get():
+                    include_cta.set(True)
+                if cta_dest_var.get() != "custom":
+                    cta_dest_var.set("custom")
+                url_label.config(text="Media Link:")
+                url_label.grid(row=0, column=0, sticky="w", pady=2)
+                url_entry.grid(row=0, column=1, columnspan=3, padx=5, sticky="ew")
+                btn_text_label.grid(row=1, column=0, sticky="w", pady=2)
+                cta_entry.grid(row=1, column=1, columnspan=3, padx=5, sticky="ew")
+                url_entry.config(state="normal")
+                return
+
+            url_label.config(text="URL:")
             if include_cta.get():
                 dest_label.grid(row=0, column=0, sticky="w", pady=2)
                 dest_menu.grid(row=0, column=1, padx=5)
@@ -1852,9 +1881,6 @@ class TelegramBatchScheduler:
                         cta_entry_var.set("")
                     url_var.set("")
                     url_entry.config(state="normal")
-            else:
-                for w in cta_container.winfo_children():
-                    w.grid_remove()
 
         include_cta.trace_add("write", refresh_cta_ui)
         cta_dest_var.trace_add("write", refresh_cta_ui)
@@ -2260,14 +2286,14 @@ class TelegramBatchScheduler:
         # BUTTONS
         # -------------------------------------------------------
         btn_frame = tk.Frame(modal, bg="#f5f5f5")
-        btn_frame.pack(side="bottom", fill="x", padx=20, pady=(6, 14))
 
-        tk.Button(
+        cancel_button = tk.Button(
             btn_frame, text="Cancel", width=12,
             command=lambda: modal.destroy()
-        ).pack(side="left", padx=10)
+        )
+        cancel_button.pack(side="left", padx=10)
 
-        tk.Button(
+        post_now_button = tk.Button(
             btn_frame,
             text="Post Now",
             width=12,
@@ -2282,12 +2308,73 @@ class TelegramBatchScheduler:
                 selected_media_path.get("mask"),
                 selected_media_path.get("blur_objects")
             )
-        ).pack(side="left", padx=10)
+        )
+        post_now_button.pack(side="left", padx=10)
 
-        tk.Button(
+        save_button = tk.Button(
             btn_frame, text="Save Post", width=12,
             command=save_post
-        ).pack(side="left", padx=10)
+        )
+        save_button.pack(side="left", padx=10)
+
+        layout_mode = {"current": None}
+        main_cta_state = {}
+
+        def rebuild_post_layout(*args):
+            for frame in (media_frame, content_frame, cta_frame, schedule_frame, btn_frame):
+                frame.pack_forget()
+
+            if is_vault_destination():
+                if layout_mode["current"] != "vault":
+                    main_cta_state.update({
+                        "enabled": include_cta.get(),
+                        "destination": cta_dest_var.get(),
+                        "url": url_var.get(),
+                        "button_text": cta_entry_var.get(),
+                    })
+                layout_mode["current"] = "vault"
+                modal.minsize(850, 600)
+                original_container.config(height=430)
+                preview_container.config(height=430)
+                media_frame.pack(padx=20, pady=(0, 8), fill="both", expand=True)
+                content_frame.pack(fill="x", padx=20, pady=(0, 8))
+                cta_frame.pack(fill="x", padx=20, pady=(0, 8))
+                cta_frame.config(text="Media Link")
+                cta_checkbox.pack_forget()
+                save_button.pack_forget()
+                btn_frame.pack(side="bottom", fill="x", padx=20, pady=(0, 14))
+                layout_width = vault_width
+                min_layout_height = vault_height
+            else:
+                if layout_mode["current"] == "vault" and main_cta_state:
+                    include_cta.set(main_cta_state["enabled"])
+                    cta_dest_var.set(main_cta_state["destination"])
+                    url_var.set(main_cta_state["url"])
+                    cta_entry_var.set(main_cta_state["button_text"])
+                layout_mode["current"] = "main"
+                modal.minsize(850, 720)
+                original_container.config(height=280)
+                preview_container.config(height=280)
+                media_frame.pack(padx=20, pady=(0, 8), fill="both", expand=True)
+                content_frame.pack(fill="x", padx=20, pady=(0, 8))
+                cta_frame.pack(fill="x", padx=20, pady=(0, 8))
+                cta_frame.config(text="CTA")
+                if not cta_checkbox.winfo_ismapped():
+                    cta_checkbox.pack(anchor="w", pady=(0, 4), before=cta_container)
+                schedule_frame.pack(fill="x", padx=20, pady=(0, 8))
+                if not save_button.winfo_ismapped():
+                    save_button.pack(side="left", padx=10)
+                btn_frame.pack(side="bottom", fill="x", padx=20, pady=(6, 14))
+                layout_width = base_width
+                min_layout_height = base_height
+
+            refresh_teaser_visibility()
+            refresh_cta_ui()
+            refresh_original_preview()
+            resize_modal_to_layout(min_height=min_layout_height, width=layout_width)
+
+        post_to_var.trace_add("write", rebuild_post_layout)
+        rebuild_post_layout()
 
 
     # -------------------------------------------------------
